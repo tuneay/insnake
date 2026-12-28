@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: insnake
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /saglik
+    envVars:
+      - key: APP_PASSWORD
+        generateValue: true
+      - key: SECRET_KEY
+        generateValue: true

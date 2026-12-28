@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Insnake</title>
+<link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/logo.png">
+<meta name="apple-mobile-web-app-title" content="Insnake">
+<style>
+:root{--bg:#f4f6f3;--ink:#17231d;--soft:#5b6a62;--line:#c5cfc8;--field:#fff;--go:#12633f;--goink:#fff;--bad:#a3271b;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#121a16;--ink:#e8efea;--soft:#9dada4;--line:#36453d;--field:#1a2520;--go:#6fd3a0;--goink:#0b1f15;--bad:#ff9c8e;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,sans-serif;display:grid;align-items:center;padding:24px 16px}
+main{width:100%;max-width:520px;margin:auto}
+.brand{display:flex;align-items:center;gap:14px;font-size:24px;font-weight:700;letter-spacing:-.02em;margin-bottom:28px}
+h1{font-size:30px;line-height:1.15;letter-spacing:-.02em;margin:0 0 8px;text-wrap:balance}
+p{margin:0 0 20px;color:var(--soft)}
+label{display:block;font-size:15px;margin-bottom:6px}
+input{width:100%;font:inherit;padding:13px 14px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:inherit}
+button{width:100%;font:inherit;font-weight:600;margin-top:12px;padding:15px;border:0;border-radius:8px;background:var(--go);color:var(--goink);cursor:pointer}
+button:disabled{opacity:.6;cursor:progress}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+#status{min-height:26px;margin:16px 0 0;color:var(--ink)}
+.bad{color:var(--bad)!important}
+ul{list-style:none;padding:0;margin:8px 0 0}
+li a{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line);color:inherit;overflow-wrap:anywhere}
+li span{color:var(--soft);white-space:nowrap}
+details{margin-top:28px;border-top:1px solid var(--line);padding-top:14px;color:var(--soft);font-size:15px}
+summary{cursor:pointer;color:var(--ink)}
+details p{margin:10px 0}
+.mark{display:inline-block;padding:7px 12px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--field);text-decoration:none}
+</style>
+</head>
+<body><main>
+<div class="brand"><img src="/static/logo.svg" width="56" height="56" alt="">Insnake</div>
+{% if login %}
+<h1>Giriş yap</h1>
+<p>Devam etmek için parolayı girin. Bu cihazda 90 gün hatırlanır.</p>
+<form method="post">
+<label for="parola">Parola</label>
+<input id="parola" name="parola" type="password" autocomplete="current-password" required autofocus>
+<button>Giriş yap</button>
+{% if wrong %}<p id="status" class="bad" role="alert">Parola yanlış.</p>{% endif %}
+</form>
+{% else %}
+<h1>Instagram videosunu indir</h1>
+<p>Instagram'da bağlantıyı kopyalayın, sonra düğmeye basın.</p>
+<form id="form">
+<label for="url">Video bağlantısı (boşsa panodan alınır)</label>
+<input id="url" inputmode="url" autocomplete="off" placeholder="https://www.instagram.com/reel/…" value="{{ link }}">
+<button id="go">Videoyu indir</button>
+</form>
+<p id="status" role="status"></p>
+<ul id="list"></ul>
+<details><summary>Instagram'dayken tek tıkla indirme</summary>
+<p>Bu düğmeyi bilgisayarda yer imleri çubuğuna sürükleyin. Instagram'da bir video açıkken tıklayın, indirme kendiliğinden başlar.</p>
+<a class="mark" id="mark" href="#">Insnake ile indir</a>
+</details>
+<script>
+const $=id=>document.getElementById(id), say=(t,bad)=>{$('status').textContent=t;$('status').className=bad?'bad':''};
+const isLink=t=>/instagram\.com\/(?:[\w.]+\/)?(p|reels?|tv)\//.test(t);
+$('mark').href="javascript:window.open('"+location.origin+"/?url='+encodeURIComponent(location.href))";
+$('mark').onclick=e=>e.preventDefault();
+function start(f){const a=document.createElement('a');a.href=f.href;a.download=f.name;document.body.append(a);a.click();a.remove()}
+async function run(){
+  if($('go').disabled)return;
+  $('list').replaceChildren();
+  let url=$('url').value.trim();
+  if(!url){
+    try{url=(await navigator.clipboard.readText()).trim()}catch{}
+    if(!isLink(url)){say('Panoda Instagram bağlantısı bulunamadı. Bağlantıyı kutuya yapıştırın.',true);$('url').focus();return}
+  }
+  $('go').disabled=true;$('go').textContent='Hazırlanıyor…';say('Video alınıyor. Bu birkaç saniye sürebilir.');
+  try{
+    const r=await fetch('/api/hazirla',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
+    const d=await r.json().catch(()=>({error:'Sunucu yanıt vermedi. Biraz sonra yeniden deneyin.'}));
+    if(!r.ok||!d.files)throw Error(d.error);
+    for(const f of d.files){
+      const li=document.createElement('li'),a=document.createElement('a'),s=document.createElement('span');
+      a.href=f.href;a.download=f.name;a.textContent=f.name;s.textContent=(f.size/1048576).toFixed(1).replace('.',',')+' MB';
+      a.append(s);li.append(a);$('list').append(li);
+    }
+    start(d.files[0]);
+    say(d.files.length>1?`Gönderide ${d.files.length} video var. İlki iniyor, diğerlerine aşağıdan dokunun.`:'İndirme başladı. Başlamadıysa aşağıdaki dosyaya dokunun.');
+    $('url').value='';
+  }catch(e){say(e instanceof TypeError?'Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.':e.message,true)}
+  finally{$('go').disabled=false;$('go').textContent='Videoyu indir'}
+}
+$('form').onsubmit=e=>{e.preventDefault();run()};
+if($('url').value){history.replaceState(null,'','/');run()}
+</script>
+{% endif %}
+</main></body></html>
